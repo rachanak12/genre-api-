@@ -1,0 +1,48 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Genre Classifier</title>
+<style>
+    body { font-family: system-ui, sans-serif; max-width: 480px; margin: 2rem auto; padding: 0 1rem; }
+    input, button { font: inherit; padding: .5rem; }
+    #list button { display: block; width: 100%; text-align: left; margin: .25rem 0; }
+    progress { width: 100%; }
+</style>
+<h1>Which genre is this song?</h1>
+<form id="f"><input id="q" placeholder="Song name" required> <button>Search</button></form>
+<div id="list"></div>
+<div id="out"></div>
+<script>
+    const $ = id => document.getElementById(id);
+    const el = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
+
+    $("f").onsubmit = async e => {
+    e.preventDefault();
+    $("out").replaceChildren();
+    $("list").textContent = "Searching…";
+    const res = await fetch("/search?q=" + encodeURIComponent($("q").value));
+    const songs = await res.json();
+    $("list").replaceChildren(...songs.map(song => {
+        const b = el("button", `${song.track_name} – ${song.artists}`);
+        b.onclick = () => predict(song);
+        return b;
+    }));
+    if (!songs.length) $("list").textContent = "No song found.";
+    };
+
+    async function predict(song) {
+    const res = await fetch("/predict", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(song)
+    });
+    if (!res.ok) { $("out").textContent = "Prediction failed."; return; }
+    const data = await res.json();
+    const rows = Object.entries(data.probabilities).sort((a, b) => b[1] - a[1]).flatMap(([g, p]) => {
+        const bar = el("progress", "");
+        bar.value = p;
+        return [el("div", `${g}: ${(p * 100).toFixed(1)}%`), bar];
+    });
+    $("out").replaceChildren(el("h2", `${song.track_name}: ${data.genre}`), ...rows);
+    }
+</script>
